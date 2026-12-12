@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/url"
 	"os"
 	"os/exec"
@@ -145,6 +146,42 @@ func getRandomCode() string {
 	return base64.URLEncoding.EncodeToString(buffer)
 }
 
+// parseDurationSeconds - parse positive duration "N" with optional suffix:
+// s - seconds (default), m - minutes, h - hours, d - days, returns number of seconds
+func parseDurationSeconds(in string) (int, error) {
+	multiplier := 1
+	if len(in) > 0 {
+		switch in[len(in)-1] {
+		case 's':
+			in = in[:len(in)-1]
+		case 'm':
+			multiplier, in = 60, in[:len(in)-1]
+		case 'h':
+			multiplier, in = 60*60, in[:len(in)-1]
+		case 'd':
+			multiplier, in = 24*60*60, in[:len(in)-1]
+		}
+	}
+
+	if in == "" || strings.IndexFunc(in, func(r rune) bool { return r < '0' || r > '9' }) != -1 {
+		return 0, fmt.Errorf("invalid duration")
+	}
+
+	value, err := strconv.ParseInt(in, 10, 64)
+	if err != nil {
+		return 0, err
+	}
+	if value <= 0 {
+		return 0, fmt.Errorf("duration must be positive")
+	}
+	// limit to int32 range (~68 years) to fit int on any platform
+	if value > math.MaxInt32/int64(multiplier) {
+		return 0, fmt.Errorf("duration is too big")
+	}
+
+	return int(value) * multiplier, nil
+}
+
 // parseBotCommand - parse command-line arguments for one bot command
 func parseBotCommand(pathRaw, shellCmd string) (path string, command Command, err error) {
 	if len(pathRaw) == 0 || pathRaw[0] != '/' {
@@ -177,16 +214,16 @@ func parseBotCommand(pathRaw, shellCmd string) (path string, command Command, er
 					}
 				}
 			} else if oneVarParts[0] == "ttl" {
-				ttl, errAtoi := strconv.Atoi(oneVarParts[1])
-				if errAtoi != nil || ttl <= 0 || ttl > MaxMessageTTL {
-					err = fmt.Errorf("error: ttl must be a number of seconds from 1 to %d, got: %q", MaxMessageTTL, oneVarParts[1])
+				ttl, errParse := parseDurationSeconds(oneVarParts[1])
+				if errParse != nil || ttl > MaxMessageTTL {
+					err = fmt.Errorf("error: ttl must be a duration from 1s to %d seconds (48h), N with optional s/m/h/d suffix, got: %q", MaxMessageTTL, oneVarParts[1])
 					return
 				}
 				command.ttl = ttl
 			} else if oneVarParts[0] == "cron" {
-				cron, errAtoi := strconv.Atoi(oneVarParts[1])
-				if errAtoi != nil || cron <= 0 {
-					err = fmt.Errorf("error: cron must be a positive number of seconds, got: %q", oneVarParts[1])
+				cron, errParse := parseDurationSeconds(oneVarParts[1])
+				if errParse != nil {
+					err = fmt.Errorf("error: cron must be a positive duration, N with optional s/m/h/d suffix, got: %q", oneVarParts[1])
 					return
 				}
 				command.cron = cron

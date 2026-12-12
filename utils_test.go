@@ -271,6 +271,56 @@ func Test_parseBotCommand(t *testing.T) {
 			command: Command{},
 			errFunc: fmt.Errorf("error"),
 		},
+		{
+			pathRaw:  "/cmd:ttl=10m:cron=2h",
+			shellCmd: "ls",
+			// out
+			path: "/cmd",
+			command: Command{
+				shellCmd: "ls",
+				ttl:      600,
+				cron:     7200,
+			},
+			errFunc: nil,
+		},
+		{
+			pathRaw:  "/cmd:ttl=2d",
+			shellCmd: "ls",
+			// out
+			path: "/cmd",
+			command: Command{
+				shellCmd: "ls",
+				ttl:      172800,
+			},
+			errFunc: nil,
+		},
+		{
+			pathRaw:  "/cmd:ttl=49h",
+			shellCmd: "ls",
+			// out
+			path:    "",
+			command: Command{},
+			errFunc: fmt.Errorf("error"),
+		},
+		{
+			pathRaw:  "/cmd:cron=1d",
+			shellCmd: "ls",
+			// out
+			path: "/cmd",
+			command: Command{
+				shellCmd: "ls",
+				cron:     86400,
+			},
+			errFunc: nil,
+		},
+		{
+			pathRaw:  "/cmd:cron=5x",
+			shellCmd: "ls",
+			// out
+			path:    "",
+			command: Command{},
+			errFunc: fmt.Errorf("error"),
+		},
 	}
 
 	for _, item := range data {
@@ -451,6 +501,43 @@ func Test_getShellAndParams(t *testing.T) {
 	_, _, err = getShellAndParams("ls '-l", "", false)
 	if err == nil {
 		t.Errorf("6. getShellAndParams() failed")
+	}
+}
+
+func Test_parseDurationSeconds(t *testing.T) {
+	data := []struct {
+		in    string
+		out   int
+		isErr bool
+	}{
+		{"60", 60, false},
+		{"60s", 60, false},
+		{"100m", 6000, false},
+		{"100h", 360000, false},
+		{"10d", 864000, false},
+		{"1d", 86400, false},
+		{"", 0, true},
+		{"s", 0, true},
+		{"m", 0, true},
+		{"0", 0, true},
+		{"0m", 0, true},
+		{"-5", 0, true},
+		{"+5", 0, true},
+		{"5 m", 0, true},
+		{"5M", 0, true},
+		{"5w", 0, true},
+		{"1.5h", 0, true},
+		{"abc", 0, true},
+		{"10mm", 0, true},
+		{"99999999999999999999d", 0, true},
+		{"30000d", 0, true},
+	}
+
+	for _, item := range data {
+		out, err := parseDurationSeconds(item.in)
+		if (err != nil) != item.isErr || out != item.out {
+			t.Errorf("Failing for %q: expected %d (err: %v), got %d (err: %v)", item.in, item.out, item.isErr, out, err)
+		}
 	}
 }
 
