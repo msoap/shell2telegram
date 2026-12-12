@@ -1,7 +1,7 @@
 # docker build -t msoap/shell2telegram .
 
 # build image
-FROM --platform=$BUILDPLATFORM golang:alpine as go_builder
+FROM --platform=$BUILDPLATFORM golang:alpine AS go_builder
 
 ARG TARGETPLATFORM
 ARG BUILDPLATFORM
