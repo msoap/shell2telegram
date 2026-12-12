@@ -176,6 +176,13 @@ func parseBotCommand(pathRaw, shellCmd string) (path string, command Command, er
 						return
 					}
 				}
+			} else if oneVarParts[0] == "ttl" {
+				ttl, errAtoi := strconv.Atoi(oneVarParts[1])
+				if errAtoi != nil || ttl <= 0 || ttl > MaxMessageTTL {
+					err = fmt.Errorf("error: ttl must be a number of seconds from 1 to %d, got: %q", MaxMessageTTL, oneVarParts[1])
+					return
+				}
+				command.ttl = ttl
 			} else {
 				err = fmt.Errorf("error: parse command modificators, not found %s", oneVarParts[0])
 				return

@@ -117,6 +117,7 @@ Modificators for bot commands
   * `:desc` - setting the description of command, `/cmd:desc="Command name" 'shell cmd'`
   * `:vars` - to create environment variables instead of text output to STDIN, `/cmd:vars=VAR1,VAR2 'echo $VAR1 / $VAR2'`
   * `:md` - to send message as markdown text, `/cmd:md 'echo "*bold* and _italic_"'`
+  * `:ttl` - auto-delete the user message that triggered the command and the bot answers to it after N seconds (max 48 hours), `/cmd:ttl=300 'date'`, `/:plain_text:ttl=60 'cat'`. Deletions are scheduled in memory only and are lost if the bot restarts. To delete user messages in groups, the bot must be an admin with the "Delete messages" right
 
 TODO:
 

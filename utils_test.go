@@ -188,6 +188,53 @@ func Test_parseBotCommand(t *testing.T) {
 			},
 			errFunc: nil,
 		},
+		{
+			pathRaw:  "/cmd:ttl=300:md",
+			shellCmd: "ls",
+			// out
+			path: "/cmd",
+			command: Command{
+				shellCmd:   "ls",
+				isMarkdown: true,
+				ttl:        300,
+			},
+			errFunc: nil,
+		},
+		{
+			pathRaw:  "/:plain_text:ttl=60",
+			shellCmd: "ls",
+			// out
+			path: "/:plain_text",
+			command: Command{
+				shellCmd: "ls",
+				ttl:      60,
+			},
+			errFunc: nil,
+		},
+		{
+			pathRaw:  "/cmd:ttl=0",
+			shellCmd: "ls",
+			// out
+			path:    "",
+			command: Command{},
+			errFunc: fmt.Errorf("error"),
+		},
+		{
+			pathRaw:  "/cmd:ttl=abc",
+			shellCmd: "ls",
+			// out
+			path:    "",
+			command: Command{},
+			errFunc: fmt.Errorf("error"),
+		},
+		{
+			pathRaw:  "/cmd:ttl=172801",
+			shellCmd: "ls",
+			// out
+			path:    "",
+			command: Command{},
+			errFunc: fmt.Errorf("error"),
+		},
 	}
 
 	for _, item := range data {

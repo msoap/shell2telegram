@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,9 @@ const (
 
 	// shell2telegram command name for get plain text without /command
 	cmdPlainText = "/:plain_text"
+
+	// MaxMessageTTL - Telegram allows to delete messages only within 48 hours after sending
+	MaxMessageTTL = 48 * 60 * 60
 )
 
 // Command - one user command
@@ -45,6 +49,7 @@ type Command struct {
 	description string   // command description for list in /help (/cmd:desc="Command name")
 	vars        []string // environment vars for user text, split by `/s+` to vars (/cmd:vars=SUBCOMMAND,ARGS)
 	isMarkdown  bool     // send message in markdown format
+	ttl         int      // autoremove user message and bot answers after N seconds (/cmd:ttl=300), 0 - disabled
 }
 
 // Commands - list of all commands
@@ -85,6 +90,7 @@ type BotMessage struct {
 	chatID      int
 	messageType int8
 	isMarkdown  bool
+	ttl         int // remove message after N seconds, 0 - never
 }
 
 // ----------------------------------------------------------------------------
@@ -169,7 +175,8 @@ func getConfig() (commands Commands, appConfig Config, err error) {
 }
 
 // ----------------------------------------------------------------------------
-func sendMessage(messageSignal chan<- BotMessage, chatID int, message []byte, isMarkdown bool) {
+// sendMessage - send message to chat, ttl > 0 - remove sent message(s) after ttl seconds
+func sendMessage(messageSignal chan<- BotMessage, chatID int, message []byte, isMarkdown bool, ttl int) {
 	go func() {
 		var fileName string
 		fileType := http.DetectContentType(message)
@@ -207,6 +214,7 @@ func sendMessage(messageSignal chan<- BotMessage, chatID int, message []byte, is
 					messageType: msgIsText,
 					message:     messageChunk,
 					isMarkdown:  isMarkdown,
+					ttl:         ttl,
 				}
 			}
 
@@ -217,9 +225,24 @@ func sendMessage(messageSignal chan<- BotMessage, chatID int, message []byte, is
 				messageType: msgIsPhoto,
 				fileName:    fileName,
 				photo:       message,
+				ttl:         ttl,
 			}
 		}
 	}()
+}
+
+// ----------------------------------------------------------------------------
+// scheduleDeleteMessage - delete message from chat after ttl seconds,
+// scheduled in memory only, pending deletions are lost on bot restart
+func scheduleDeleteMessage(bot *tgbotapi.BotAPI, chatID, messageID, ttl int) {
+	time.AfterFunc(time.Duration(ttl)*time.Second, func() {
+		params := url.Values{}
+		params.Set("chat_id", strconv.Itoa(chatID))
+		params.Set("message_id", strconv.Itoa(messageID))
+		if _, err := bot.MakeRequest("deleteMessage", params); err != nil {
+			log.Printf("failed to delete message %d in chat %d: %s", messageID, chatID, err)
+		}
+	})
 }
 
 // ----------------------------------------------------------------------------
@@ -351,6 +374,9 @@ func main() {
 					}
 
 				case allowExec && (allowPlainText && messageCmd == cmdPlainText || messageCmd[0] == '/'):
+					if cmd, ok := commands[messageCmd]; ok && cmd.ttl > 0 {
+						scheduleDeleteMessage(bot, telegramUpdate.Message.Chat.ID, telegramUpdate.Message.MessageID, cmd.ttl)
+					}
 					cmdUser(ctx)
 
 				} // switch for commands
@@ -359,24 +385,30 @@ func main() {
 					log.Printf("%s: %s", users.String(userID), allUserMessage)
 				}
 
-				sendMessage(messageSignal, telegramUpdate.Message.Chat.ID, []byte(replayMsg), false)
+				sendMessage(messageSignal, telegramUpdate.Message.Chat.ID, []byte(replayMsg), false, 0)
 			}
 
 		case botMessage := <-messageSignal:
+			var sentMessage tgbotapi.Message
+			sent := false
 			switch {
 			case botMessage.messageType == msgIsText && !stringIsEmpty(botMessage.message):
 				messageConfig := tgbotapi.NewMessage(botMessage.chatID, botMessage.message)
 				if botMessage.isMarkdown {
 					messageConfig.ParseMode = tgbotapi.ModeMarkdown
 				}
-				_, err = bot.Send(messageConfig)
+				sentMessage, err = bot.Send(messageConfig)
+				sent = true
 			case botMessage.messageType == msgIsPhoto && len(botMessage.photo) > 0:
 				bytesPhoto := tgbotapi.FileBytes{Name: botMessage.fileName, Bytes: botMessage.photo}
-				_, err = bot.Send(tgbotapi.NewPhotoUpload(botMessage.chatID, bytesPhoto))
+				sentMessage, err = bot.Send(tgbotapi.NewPhotoUpload(botMessage.chatID, bytesPhoto))
+				sent = true
 			}
 
 			if err != nil {
 				log.Printf("failed to send message: %s", err)
+			} else if sent && botMessage.ttl > 0 {
+				scheduleDeleteMessage(bot, botMessage.chatID, sentMessage.MessageID, botMessage.ttl)
 			}
 
 		case <-saveToBDTicker:

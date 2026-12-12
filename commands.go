@@ -138,7 +138,7 @@ func cmdUser(ctx Ctx) {
 				ctx.oneThreadMutex.Unlock()
 			}
 
-			sendMessage(ctx.messageSignal, ctx.chatID, replayMsgRaw, cmd.isMarkdown)
+			sendMessage(ctx.messageSignal, ctx.chatID, replayMsgRaw, cmd.isMarkdown, cmd.ttl)
 		}()
 	}
 }
