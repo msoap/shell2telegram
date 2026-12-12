@@ -118,10 +118,7 @@ Modificators for bot commands
   * `:vars` - to create environment variables instead of text output to STDIN, `/cmd:vars=VAR1,VAR2 'echo $VAR1 / $VAR2'`
   * `:md` - to send message as markdown text, `/cmd:md 'echo "*bold* and _italic_"'`
   * `:ttl` - auto-delete the user message that triggered the command and the bot answers to it after N seconds (max 48 hours), `/cmd:ttl=300 'date'`, `/:plain_text:ttl=60 'cat'`. Deletions are scheduled in memory only and are lost if the bot restarts. To delete user messages in groups, the bot must be an admin with the "Delete messages" right
-
-TODO:
-
-  * `/cmd:cron=3600` — periodic exec command, `/cmd:on args` - on, `/cmd:off` - off
+  * `:cron` - run the command periodically every N seconds without user interaction, `/cmd:cron=3600 'df -h'`. The output is sent to the private chats of all root users (a root user must have written to the bot in a private chat at least once; use `-persistent-users` to keep these chats between restarts). Empty output is not sent, so the command can report only problems. The command runs with empty STDIN, `S2T_USERID` and `S2T_CHATID` are `0`. The first run is N seconds after the bot starts, a run is skipped if the previous one is still in progress. The command is still available in chat for a manual run, its output then goes to the chat it was called from. Not supported for `/:plain_text`
 
 Predefined bot commands
 -----------------------

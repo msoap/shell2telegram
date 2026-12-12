@@ -183,6 +183,13 @@ func parseBotCommand(pathRaw, shellCmd string) (path string, command Command, er
 					return
 				}
 				command.ttl = ttl
+			} else if oneVarParts[0] == "cron" {
+				cron, errAtoi := strconv.Atoi(oneVarParts[1])
+				if errAtoi != nil || cron <= 0 {
+					err = fmt.Errorf("error: cron must be a positive number of seconds, got: %q", oneVarParts[1])
+					return
+				}
+				command.cron = cron
 			} else {
 				err = fmt.Errorf("error: parse command modificators, not found %s", oneVarParts[0])
 				return
@@ -205,6 +212,9 @@ func parseBotCommand(pathRaw, shellCmd string) (path string, command Command, er
 		}
 		if len(pathParts) > 2 {
 			command, err = parseAttrFn(pathParts[2:])
+		}
+		if err == nil && command.cron > 0 {
+			return "", Command{}, fmt.Errorf("error: :cron is not supported for %s", path)
 		}
 	case len(pathParts) > 1:
 		// commands with modificators :desc, :vars

@@ -155,6 +155,17 @@ func (users Users) IsRoot(userID int) bool {
 	return isRoot
 }
 
+// RootPrivateChatIDs - private chat IDs of all root users who have private chat with bot
+func (users Users) RootPrivateChatIDs() []int {
+	chatIDs := []int{}
+	for _, user := range users.list {
+		if user.IsRoot && user.PrivateChatID > 0 {
+			chatIDs = append(chatIDs, user.PrivateChatID)
+		}
+	}
+	return chatIDs
+}
+
 // BroadcastForRoots - send message to all root users
 func (users Users) BroadcastForRoots(messageSignal chan<- BotMessage, message string, excludeID int) {
 	for userID, user := range users.list {

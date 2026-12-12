@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/msoap/raphanus"
 )
@@ -141,6 +142,34 @@ func cmdUser(ctx Ctx) {
 			sendMessage(ctx.messageSignal, ctx.chatID, replayMsgRaw, cmd.isMarkdown, cmd.ttl)
 		}()
 	}
+}
+
+// cmdCron - run command by schedule (/cmd:cron=N) without user input,
+// output is sent to the private chats of root users, empty output is not sent,
+// running flag is reset to 0 after the command finished
+func cmdCron(cmdName string, cmd Command, rootChatIDs []int, appConfig *Config, messageSignal chan<- BotMessage, oneThreadMutex *sync.Mutex, running *int32) {
+	go func() {
+		defer atomic.StoreInt32(running, 0)
+
+		if appConfig.logCommands {
+			log.Printf("cron: %s", cmdName)
+		}
+
+		if appConfig.oneThread {
+			oneThreadMutex.Lock()
+		}
+		replayMsgRaw := execShell(cmd.shellCmd, "", cmd.vars, 0, 0, "", "", nil, 0, appConfig)
+		if appConfig.oneThread {
+			oneThreadMutex.Unlock()
+		}
+
+		if len(rootChatIDs) == 0 && !stringIsEmpty(string(replayMsgRaw)) {
+			log.Printf("cron %s: no root users with private chat, output is dropped", cmdName)
+		}
+		for _, chatID := range rootChatIDs {
+			sendMessage(messageSignal, chatID, replayMsgRaw, cmd.isMarkdown, cmd.ttl)
+		}
+	}()
 }
 
 // /shell2telegram stat

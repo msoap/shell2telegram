@@ -235,6 +235,42 @@ func Test_parseBotCommand(t *testing.T) {
 			command: Command{},
 			errFunc: fmt.Errorf("error"),
 		},
+		{
+			pathRaw:  "/cmd:cron=3600:md",
+			shellCmd: "ls",
+			// out
+			path: "/cmd",
+			command: Command{
+				shellCmd:   "ls",
+				isMarkdown: true,
+				cron:       3600,
+			},
+			errFunc: nil,
+		},
+		{
+			pathRaw:  "/cmd:cron=0",
+			shellCmd: "ls",
+			// out
+			path:    "",
+			command: Command{},
+			errFunc: fmt.Errorf("error"),
+		},
+		{
+			pathRaw:  "/cmd:cron=abc",
+			shellCmd: "ls",
+			// out
+			path:    "",
+			command: Command{},
+			errFunc: fmt.Errorf("error"),
+		},
+		{
+			pathRaw:  "/:plain_text:cron=60",
+			shellCmd: "ls",
+			// out
+			path:    "",
+			command: Command{},
+			errFunc: fmt.Errorf("error"),
+		},
 	}
 
 	for _, item := range data {

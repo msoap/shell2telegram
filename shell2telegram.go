@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/msoap/raphanus"
@@ -50,6 +51,7 @@ type Command struct {
 	vars        []string // environment vars for user text, split by `/s+` to vars (/cmd:vars=SUBCOMMAND,ARGS)
 	isMarkdown  bool     // send message in markdown format
 	ttl         int      // autoremove user message and bot answers after N seconds (/cmd:ttl=300), 0 - disabled
+	cron        int      // run command every N seconds and send output to root users (/cmd:cron=3600), 0 - disabled
 }
 
 // Commands - list of all commands
@@ -301,6 +303,20 @@ func main() {
 		cache = raphanus.New()
 	}
 
+	// periodic commands (/cmd:cron=N), each ticker sends command name to the main loop
+	cronSignal := make(chan string)
+	cronRunning := map[string]*int32{} // 1 - command is running now, skip next tick
+	for cmdName, cmd := range commands {
+		if cmd.cron > 0 {
+			cronRunning[cmdName] = new(int32)
+			go func(cmdName string, interval int) {
+				for range time.Tick(time.Duration(interval) * time.Second) {
+					cronSignal <- cmdName
+				}
+			}(cmdName, cmd.cron)
+		}
+	}
+
 	// all /shell2telegram sub-commands handlers
 	internalCommands := map[string]func(Ctx) string{
 		"stat":              cmdShell2telegramStat,
@@ -410,6 +426,19 @@ func main() {
 			} else if sent && botMessage.ttl > 0 {
 				scheduleDeleteMessage(bot, botMessage.chatID, sentMessage.MessageID, botMessage.ttl)
 			}
+
+		case cmdName := <-cronSignal:
+			cmd, ok := commands[cmdName]
+			if !ok {
+				// command was deleted via /shell2telegram rm
+				break
+			}
+			running := cronRunning[cmdName]
+			if !atomic.CompareAndSwapInt32(running, 0, 1) {
+				log.Printf("cron %s: previous run is still in progress, skipped", cmdName)
+				break
+			}
+			cmdCron(cmdName, cmd, users.RootPrivateChatIDs(), &appConfig, messageSignal, &oneThreadMutex, running)
 
 		case <-saveToBDTicker:
 			users.SaveToDB(appConfig.usersDB)
