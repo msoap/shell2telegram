@@ -42,19 +42,6 @@ And build and run:
     # or run with set token from command line
     docker run -e TB_TOKEN=******* --rm test-bot
 
-Using snap (Ubuntu or any Linux distribution with snap):
-
-    # install stable version:
-    sudo snap install shell2telegram
-    
-    # install the latest version:
-    sudo snap install --edge shell2telegram
-    
-    # update
-    sudo snap refresh shell2telegram
-
-Notice: the snap-package has its own sandbox with the `/bin`, `/usr/bin` directories which are not equal to system-wide `PATH` directories.
-
 Usage
 -----
 
